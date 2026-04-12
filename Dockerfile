@@ -15,20 +15,24 @@ RUN npm run build
 FROM openjdk:8-jdk-alpine
 WORKDIR /app
 
-RUN apk add --no-cache nginx
+RUN apk add --no-cache nginx supervisor curl tzdata && \
+    cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime && \
+    echo "Asia/Shanghai" > /etc/timezone
 
-COPY --from=backend-build /app/target/*.jar /app/backend.jar
-COPY --from=frontend-build /app/dist /usr/share/nginx/html
-COPY nginx-standalone.conf /etc/nginx/conf.d/default.conf
+COPY --from=backend-build /app/target/*.jar /app/backend-10011.jar
+COPY --from=frontend-build /app/dist /usr/share/nginx/html-10011
+COPY nginx-10011.conf /etc/nginx/conf.d/default.conf
+COPY supervisord-10011.conf /etc/supervisord.conf
 
-RUN mkdir -p /app/data && \
-    echo '#!/bin/sh' > /app/start.sh && \
-    echo 'nginx' >> /app/start.sh && \
-    echo 'java -jar /app/backend.jar' >> /app/start.sh && \
-    chmod +x /app/start.sh
+RUN mkdir -p /app/data-10011 /app/logs-10011 && \
+    chmod 755 /app/data-10011 /app/logs-10011
 
-EXPOSE 10012
+EXPOSE 10011
 
-ENV DATA_DIR=/app/data
+ENV DATA_DIR=/app/data-10011
+ENV SERVER_PORT=10021
 
-CMD ["/app/start.sh"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:10011/api/health || exit 1
+
+CMD ["/usr/bin/supervisord", "-c", "/etc/supervisord.conf"]

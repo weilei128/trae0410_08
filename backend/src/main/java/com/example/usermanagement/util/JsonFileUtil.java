@@ -3,9 +3,11 @@ package com.example.usermanagement.util;
 import com.example.usermanagement.model.User;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
+import javax.annotation.PostConstruct;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,29 +20,33 @@ import java.util.List;
 public class JsonFileUtil {
     
     private final ObjectMapper objectMapper = new ObjectMapper();
+    
+    @Value("${app.data.path}")
+    private String dataFilePath;
+    
     private File jsonFile;
 
-    private File getJsonFile() throws IOException {
-        if (jsonFile == null || !jsonFile.exists()) {
+    @PostConstruct
+    public void init() throws IOException {
+        this.jsonFile = new File(dataFilePath);
+        if (!this.jsonFile.exists()) {
+            File parentDir = this.jsonFile.getParentFile();
+            if (parentDir != null && !parentDir.exists()) {
+                parentDir.mkdirs();
+            }
             ClassPathResource resource = new ClassPathResource("users.json");
-            InputStream inputStream = resource.getInputStream();
-            
-            File tempFile = File.createTempFile("users", ".json");
-            Files.copy(inputStream, tempFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            inputStream.close();
-            
-            this.jsonFile = tempFile;
+            try (InputStream inputStream = resource.getInputStream()) {
+                Files.copy(inputStream, this.jsonFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
         }
-        return jsonFile;
     }
 
     public List<User> readUsers() {
         try {
-            File file = getJsonFile();
-            if (file.length() == 0) {
+            if (jsonFile.length() == 0) {
                 return new ArrayList<>();
             }
-            return objectMapper.readValue(file, new TypeReference<List<User>>() {});
+            return objectMapper.readValue(jsonFile, new TypeReference<List<User>>() {});
         } catch (IOException e) {
             e.printStackTrace();
             return new ArrayList<>();
@@ -49,8 +55,7 @@ public class JsonFileUtil {
 
     public void writeUsers(List<User> users) {
         try {
-            File file = getJsonFile();
-            objectMapper.writerWithDefaultPrettyPrinter().writeValue(file, users);
+            objectMapper.writerWithDefaultPrettyPrinter().writeValue(jsonFile, users);
         } catch (IOException e) {
             e.printStackTrace();
         }
